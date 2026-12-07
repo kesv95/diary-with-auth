@@ -24,10 +24,10 @@
 
 | 항목 | 내용 |
 |---|---|
-| 구현 방식 | **인증 서비스**: Supabase Auth (이메일·비밀번호 로그인) |
+| 구현 방식 | **인증 서비스**: Supabase Auth — 이메일·비밀번호 가입과, Google·GitHub·카카오 계정 로그인(OAuth 2.0 + PKCE) |
 | 이름·버전 | Supabase Auth (GoTrue) 【채우기: 검증 기록 0절의 `version` 값, 예: v2.xxx.x】 |
-| 화면 쪽 | 라이브러리 없이 `fetch`로 Supabase Auth REST API를 직접 부름 (`static/auth.js`) |
-| 비밀번호 저장 | Supabase Auth가 **bcrypt**로 해시해 `auth.users.encrypted_password`에 저장 (직접 만든 해시 코드 없음) |
+| 화면 쪽 | 라이브러리 없이 `fetch`로 Supabase Auth REST API를 직접 부름 (`static/auth.js`). 소셜 로그인은 `/auth/v1/authorize`로 보내고, 돌아온 일회용 코드를 `/auth/v1/token?grant_type=pkce`로 토큰과 바꿈 |
+| 비밀번호 저장 | 이메일 가입: Supabase Auth가 **bcrypt**로 해시해 `auth.users.encrypted_password`에 저장 (직접 만든 해시 코드 없음). 소셜 가입: 이 서비스에는 비밀번호가 아예 없고(`encrypted_password` 비어 있음) 각 제공자가 인증 |
 | 로그인 유지 | **토큰** 방식: access token(JWT, 1시간) + refresh token. 요청마다 서버가 토큰 속 세션이 아직 살아 있는지 확인 |
 | 접근 제어 | Postgres 함수 `diary_*`(`supabase/schema.sql`)가 요청마다 `auth.uid()`로 소유자를 확인. 표 직접 접근 권한은 회수, RLS는 2차 방어 |
 
@@ -38,6 +38,8 @@
   - **직접 구현** (Python `server.py`에 `hashlib.scrypt` + 서버 세션 쿠키): GitHub Pages에서는 Python 서버를 돌릴 수 없어 따로 서버를 빌려야 하고, 비밀번호 저장과 세션 관리를 내가 책임져야 해서 고르지 않았습니다.
   - **supabase-js 라이브러리**: 토큰 갱신을 자동으로 해 주지만, 기존 코드가 `fetch`로 되어 있고 외부 스크립트가 하나 더 늘어나며, 토큰을 어디에 어떻게 두는지 직접 보여 주기 어려워 고르지 않았습니다.
   - **Firebase Auth·Auth0 같은 다른 인증 서비스**: 자료가 Supabase Postgres에 있어서, 다른 회사 토큰을 DB의 소유자 확인과 잇는 설정이 더 복잡해 고르지 않았습니다.
+- **소셜 로그인을 더한 이유**: 비밀번호를 하나 더 만들지 않아도 되고, 이 다이어리가 비밀번호를 아예 보관하지 않는 계정이 생기기 때문입니다. Supabase Auth가 Google·GitHub·카카오를 같은 방식으로 지원해서, 어느 방식으로 들어와도 같은 `auth.uid()`와 같은 접근 제어 함수를 탑니다.
+- **PKCE를 쓴 이유**: 기본(implicit) 방식은 돌아올 때 access token이 주소(`#access_token=…`)에 붙어 방문 기록·화면 공유로 새어 나갈 수 있습니다. PKCE는 주소에 일회용 코드만 붙고, 그 코드는 이 탭에만 있는 `code_verifier` 없이는 토큰으로 바꿀 수 없습니다. 코드도 받자마자 주소에서 지웁니다(T07-C112).
 - **bcrypt를 쓴 이유**: Supabase Auth가 기본으로 쓰는 비밀번호 전용 해시이고, 계정마다 무작위 솔트를 자동으로 붙이며, 일부러 느리게 만들어(cost 10) 해시를 훔쳐도 대입해 보기 어렵게 하기 때문입니다.
 
 ## ③ 어디를 어떻게 고쳤나
@@ -46,10 +48,11 @@
 
 | 흐름 | 지나는 곳 |
 |---|---|
-| **가입** | `static/login.html` `#signup-form` → `static/login.js` `signupForm` submit(73줄) → `static/auth.js` `signUp()`(95줄) → `POST /auth/v1/signup` (Supabase Auth가 bcrypt로 저장, 같은 이메일이면 422) → `save()`가 토큰을 localStorage에 저장 → `index.html` |
-| **로그인** | `static/login.js` `loginForm` submit(61줄) → `static/auth.js` `signIn()`(89줄) → `POST /auth/v1/token?grant_type=password` → 실패 문구는 `authErrorMessage()`(52~57줄)가 이메일 없음·비밀번호 틀림을 구분하지 않고 하나로 바꿈 → `save()` → 원래 열려던 화면(`safeNext`로 허용 목록만) |
-| **로그아웃** | `static/index.html` `#logout-button` → `static/app.js` 클릭 처리(22줄) → `static/auth.js` `signOut()`(120줄) → `POST /auth/v1/logout?scope=local` (서버의 `auth.sessions` 행 삭제) → 브라우저 토큰 삭제 → `login.html?reason=logout` |
-| **자료 조회** | `static/index.html`의 `<html data-auth="required">` + `auth.js` 맨 아래(225줄~): 저장된 세션이 없으면 그리기 전에 로그인 화면으로 → `static/app.js` `loadTasks()`(327줄) → `supabaseApi()`(117줄) → `listOf()`(18줄) → `static/auth.js` `rpc()`(166줄)가 `Authorization: Bearer` 붙여 `POST /rest/v1/rpc/diary_list` → `supabase/schema.sql` `diary_list`(477줄) → `diary_require_session`(408줄, 세션 없으면 401) → `where t.user_id = $1`(490줄) → 401이 오면 `rpc()`가 토큰을 지우고 로그인 화면으로 |
+| **가입** | `static/login.html` `#signup-form` → `static/login.js` `signupForm` submit(109줄) → `static/auth.js` `signUp()`(101줄) → `POST /auth/v1/signup` (Supabase Auth가 bcrypt로 저장, 같은 이메일이면 422) → `save()`가 토큰을 localStorage에 저장 → `index.html` |
+| **소셜 로그인** | `static/login.html` `button.social` → `static/login.js` 클릭 처리 → `static/auth.js` `startOAuth()`(167줄): `code_verifier`를 sessionStorage에 두고 SHA-256 값만 붙여 `GET /auth/v1/authorize?provider=…&code_challenge=…` → 제공자 로그인 → Supabase가 `login.html?code=…`로 돌려보냄 → `login.js` `start()`(53줄) → `auth.js` `finishOAuth()`(183줄): 주소의 code를 지우고 `POST /auth/v1/token?grant_type=pkce` → `save()` → 원래 화면 |
+| **로그인** | `static/login.js` `loginForm` submit(97줄) → `static/auth.js` `signIn()`(95줄) → `POST /auth/v1/token?grant_type=password` → 실패 문구는 `authErrorMessage()`(57~62줄)가 이메일 없음·비밀번호 틀림을 구분하지 않고 하나로 바꿈 → `save()` → 원래 열려던 화면(`safeNext`로 허용 목록만) |
+| **로그아웃** | `static/index.html` `#logout-button` → `static/app.js` 클릭 처리(22줄) → `static/auth.js` `signOut()`(126줄) → `POST /auth/v1/logout?scope=local` (서버의 `auth.sessions` 행 삭제) → 브라우저 토큰 삭제 → `login.html?reason=logout` |
+| **자료 조회** | `static/index.html`의 `<html data-auth="required">` + `auth.js` 맨 아래(282줄~): 저장된 세션이 없으면 그리기 전에 로그인 화면으로 → `static/app.js` `loadTasks()`(327줄) → `supabaseApi()`(117줄) → `listOf()`(18줄) → `static/auth.js` `rpc()`(222줄)가 `Authorization: Bearer` 붙여 `POST /rest/v1/rpc/diary_list` → `supabase/schema.sql` `diary_list`(477줄) → `diary_require_session`(408줄, 세션 없으면 401) → `where t.user_id = $1`(490줄) → 401이 오면 `rpc()`가 토큰을 지우고 로그인 화면으로 |
 
 ### 바꾸거나 새로 만든 파일
 
@@ -58,8 +61,8 @@
 | `supabase/schema.sql` | 표마다 `user_id`(→ `auth.users`, 계정 삭제 시 함께 삭제), 소유자 강제 트리거, 표 권한 회수, RLS 정책, 접근 제어 함수 `diary_*`, 5일 관찰 표 3개 |
 | `supabase/migrate_t06_to_owner.sql` | 새 파일. 6번 기록(소유자 없음)을 내 계정으로 이관 |
 | `static/auth.js` | 새 파일. 가입·로그인·로그아웃·토큰 갱신·비밀번호 변경·로그인 확인·자료 요청 |
-| `static/login.html`, `login.js` | 새 파일. 로그인·가입 화면 |
-| `static/account.html`, `account.js` | 새 파일. 내보내기, 비밀번호 바꾸기, 계정 삭제 |
+| `static/login.html`, `login.js` | 새 파일. 로그인·가입 화면, 소셜 로그인 버튼과 돌아온 코드 처리 |
+| `static/account.html`, `account.js` | 새 파일. 내보내기, 비밀번호 바꾸기(이메일 계정만), 계정 삭제 |
 | `static/observe.html`, `observe.js` | 새 파일. 5일 관찰 |
 | `static/app.js` | 자료 요청을 표 직접 호출에서 `diary_*` 함수 호출로 바꿈, 로그인 없는 로컬 API 경로 삭제, 로그아웃 버튼 |
 | `static/index.html` | 로그인 확인(`data-auth`, `auth.js`), 머리말 계정 줄 |
@@ -150,6 +153,7 @@ te***b@…       | $2a$10$………………
 
 | 못 막은 것 | 왜 위험한가 |
 |---|---|
+| **소셜 계정 보안은 제공자에 달림 · 같은 이메일 계정 자동 연결** | Google·GitHub·카카오 계정을 빼앗기면 이 다이어리도 함께 열립니다. 또 Supabase는 같은 이메일로 확인된 소셜 계정을 기존 계정에 자동으로 잇기 때문에, 이메일 확인을 끈 상태에서는 남이 내 이메일로 먼저 가입해 둔 계정과 섞일 수 있습니다. |
 | **무차별 대입(brute force)·크리덴셜 스터핑** | 계정별 잠금이나 CAPTCHA가 없습니다. Supabase Auth의 IP별 요청 제한만 있어서, 여러 IP로 나눠 흔한 비밀번호를 대입하거나 다른 사이트에서 유출된 비밀번호를 넣어 보면 막지 못합니다. |
 | **가입 화면에서 이미 가입된 이메일임을 알려 줌** | 로그인 실패 문구는 하나로 맞췄지만, 가입 시 "이미 가입된 이메일입니다"가 나와서 어떤 이메일이 이 다이어리를 쓰는지 알아낼 수 있습니다. |
 | **이메일 확인을 끔 · 비밀번호 재설정 없음** | 남의 이메일 주소로도 가입할 수 있고, 비밀번호를 잊으면 스스로 복구할 방법이 없습니다(관리자가 대시보드에서 처리해야 함). 시간이 없어 재설정 메일 흐름은 만들지 못했습니다. |

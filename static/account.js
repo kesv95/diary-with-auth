@@ -5,7 +5,19 @@ const accountMessage = document.getElementById("account-message");
 const passwordForm = document.getElementById("password-form");
 const deleteForm = document.getElementById("delete-form");
 
-document.getElementById("account-email").textContent = DiaryAuth.user()?.email || "";
+const PROVIDER_LABEL = { email: "이메일", google: "Google", github: "GitHub", kakao: "카카오" };
+const providers = DiaryAuth.user()?.providers || ["email"];
+document.getElementById("account-email").textContent = DiaryAuth.user()?.email || "(이메일 없음)";
+document.getElementById("account-provider").textContent = `· ${providers.map((p) => PROVIDER_LABEL[p] || p).join(", ")}로 로그인`;
+if (!DiaryAuth.canChangePassword()) {
+  passwordFormHidden();
+}
+function passwordFormHidden() {
+  document.getElementById("password-form").hidden = true;
+  const note = document.getElementById("password-social");
+  note.hidden = false;
+  note.textContent = "소셜 계정으로 가입해 이 다이어리에는 비밀번호가 없습니다. 비밀번호는 해당 서비스(Google·GitHub·카카오)에서 관리하세요. 로그아웃하면 이 기기의 세션은 서버에서도 끝납니다.";
+}
 passwordForm.elements.username.value = DiaryAuth.user()?.email || "";
 
 function say(text, isError = false) {

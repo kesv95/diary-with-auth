@@ -19,7 +19,7 @@
       <button type="button" id="logout-button">로그아웃</button>
     </nav>
     <h1>내 계정</h1>
-    <p class="sheet-lead">로그인한 계정: <strong id="account-email"></strong></p>
+    <p class="sheet-lead">로그인한 계정: <strong id="account-email"></strong> <span id="account-provider"></span></p>
     <p id="account-message" class="status-line" role="status" aria-live="polite"></p>
 
     <h2>내 자료 내보내기</h2>
@@ -29,6 +29,7 @@
     </div>
 
     <h2>비밀번호 바꾸기</h2>
+    <p class="hint" id="password-social" hidden></p>
     <form id="password-form" novalidate>
       <input type="text" name="username" autocomplete="username" hidden>
       <label>지금 비밀번호

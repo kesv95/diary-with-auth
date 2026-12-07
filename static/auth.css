@@ -85,3 +85,12 @@ table.records tr.rule-row td { background: rgba(140, 47, 31, 0.07); color: var(-
 
 button[type="submit"].danger { background: var(--ink-red); border-color: var(--ink-red); color: var(--paper-light); }
 button[type="submit"].danger:hover { background: #a3402e; }
+
+/* 소셜 로그인 버튼 (회사 로고는 쓰지 않고 이름만 적는다) */
+.social-login { display: grid; gap: 6px; margin: 4px 0 6px; }
+.social-login button.social { width: 100%; margin: 0; padding: 7px 10px; font-size: 0.95rem; }
+.social-login button.social.kakao { background: #f7e27a; border-color: #8a7420; }
+.social-login button.social.kakao:hover { background: #fbe98f; }
+.social-login .hint { margin: 2px 0 0; text-align: center; }
+.divider { display: flex; align-items: center; gap: 10px; margin: 12px 0 4px; color: var(--ink-soft); font-size: 0.85rem; }
+.divider::before, .divider::after { content: ""; flex: 1; border-top: 1px solid var(--rule); }

@@ -37,7 +37,12 @@
       access_token: data.access_token,
       refresh_token: data.refresh_token,
       expires_at: data.expires_at || Math.floor(Date.now() / 1000) + (data.expires_in || 3600),
-      user: { id: data.user?.id, email: data.user?.email },
+      user: {
+        id: data.user?.id,
+        email: data.user?.email || "",
+        // 가입·로그인에 쓴 방식(email, google, github, kakao). 비밀번호 변경은 email 계정에서만 된다.
+        providers: data.user?.app_metadata?.providers || [data.user?.app_metadata?.provider || "email"],
+      },
     };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(session));
     return session;
@@ -55,6 +60,7 @@
       return "요청이 너무 많습니다. 잠시 뒤에 다시 시도하세요.";
     }
     if (purpose === "login") return "이메일 또는 비밀번호가 맞지 않습니다.";
+    if (purpose === "oauth") return "소셜 로그인을 마치지 못했습니다. 다시 시도하세요.";
     if (code === "user_already_exists" || code === "email_exists") return "이미 가입된 이메일입니다. 로그인하세요.";
     if (code === "weak_password") return "비밀번호가 너무 약합니다. 8자 이상으로, 쉽게 짐작할 수 없게 정하세요.";
     if (code === "same_password") return "지금과 다른 비밀번호를 입력하세요.";
@@ -143,6 +149,56 @@
     await signOut("global"); // 이전에 발급한 모든 세션·토큰을 서버에서 무효화한다.
   }
 
+
+  /* ---------- 소셜 로그인 (Google·GitHub·Kakao) ----------
+   * Supabase Auth의 OAuth를 PKCE 방식으로 쓴다.
+   * 1) 무작위 code_verifier를 만들어 이 탭의 sessionStorage에만 두고, 그 SHA-256 값(code_challenge)만 서버에 보낸다.
+   * 2) 제공자 로그인 뒤 Supabase가 login.html?code=<일회용 코드>로 돌려보낸다. 주소에는 토큰이 아니라 코드만 붙는다.
+   * 3) code + code_verifier를 본문으로 보내 토큰을 받고, 주소의 code는 바로 지운다.
+   *    (코드를 가로채도 code_verifier가 없으면 토큰으로 바꿀 수 없다.)
+   */
+  const VERIFIER_KEY = "diary.pkce";
+  const PROVIDERS = ["google", "github", "kakao"];
+
+  function base64url(bytes) {
+    return btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+
+  async function startOAuth(provider, next) {
+    if (!PROVIDERS.includes(provider)) throw new Error("지원하지 않는 로그인 방식입니다.");
+    const { url } = settings();
+    const verifier = base64url(crypto.getRandomValues(new Uint8Array(48)));
+    const challenge = base64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
+    sessionStorage.setItem(VERIFIER_KEY, JSON.stringify({ verifier, next: safeNext(next) }));
+    const back = new URL("login.html", location.href);
+    back.search = "";
+    back.hash = "";
+    const params = new URLSearchParams({
+      provider, redirect_to: back.href, code_challenge: challenge, code_challenge_method: "s256",
+    });
+    location.assign(`${url}/auth/v1/authorize?${params}`);
+  }
+
+  // login.html이 ?code=... 또는 ?error=...로 열렸을 때 부른다. 처리할 것이 없으면 null.
+  async function finishOAuth() {
+    const params = new URLSearchParams(location.search);
+    const code = params.get("code");
+    const error = params.get("error_description") || params.get("error");
+    if (!code && !error) return null;
+    const saved = JSON.parse(sessionStorage.getItem(VERIFIER_KEY) || "null");
+    sessionStorage.removeItem(VERIFIER_KEY);
+    history.replaceState(null, "", "login.html"); // 일회용 코드를 주소창·방문 기록에서 지운다
+    if (error) throw new Error("소셜 로그인을 마치지 못했습니다. 다시 시도하세요.");
+    if (!saved?.verifier) throw new Error("로그인을 시작한 탭에서 다시 시도하세요.");
+    const data = await authFetch("token?grant_type=pkce", {
+      body: { auth_code: code, code_verifier: saved.verifier }, purpose: "oauth",
+    });
+    save(data);
+    return { next: saved.next };
+  }
+
+  const canChangePassword = () => (read()?.user?.providers || ["email"]).includes("email");
+
   function loginUrl(reason) {
     const page = location.pathname.split("/").pop() || "index.html";
     const next = SAFE_PAGES.includes(page) ? page + location.hash : "index.html";
@@ -220,6 +276,7 @@
   window.DiaryAuth = {
     read, clear, signIn, signUp, signOut, changePassword, accessToken, rpc,
     goLogin, safeNext, user: () => read()?.user || null,
+    startOAuth, finishOAuth, canChangePassword,
   };
 
   // 로그인이 필요한 화면(<html data-auth="required">)은 저장된 세션이 없으면 그리기 전에 로그인 화면으로 보낸다.

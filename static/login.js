@@ -33,14 +33,50 @@ function selectTab(name) {
 document.getElementById("tab-login").addEventListener("click", () => selectTab("login"));
 document.getElementById("tab-signup").addEventListener("click", () => selectTab("signup"));
 
-// 이미 로그인한 브라우저면 바로 다이어리로 (토큰이 무효면 다이어리의 첫 요청이 다시 이 화면으로 보낸다)
-if (DiaryAuth.read() && !params.has("reason")) {
-  location.replace(nextPage);
-} else if (REASONS[params.get("reason")]) {
-  show(REASONS[params.get("reason")], params.get("reason") === "expired");
+const socialButtons = document.querySelectorAll("button.social");
+
+function setBusy(busy) {
+  document.querySelectorAll("button").forEach((button) => { button.disabled = busy; });
 }
-// 주소에 남은 안내용 값(reason)은 지운다. next는 로그인 뒤 돌아갈 곳이라 남긴다.
-history.replaceState(null, "", `login.html?${new URLSearchParams({ next: nextPage })}`);
+
+// 소셜 로그인: 버튼을 누르면 Supabase를 거쳐 Google·GitHub·Kakao 로그인 화면으로 간다.
+socialButtons.forEach((button) => button.addEventListener("click", async () => {
+  setBusy(true);
+  try {
+    await DiaryAuth.startOAuth(button.dataset.provider, nextPage);
+  } catch (error) {
+    show(error.message, true);
+    setBusy(false);
+  }
+}));
+
+async function start() {
+  // 소셜 로그인에서 돌아온 경우(?code=… 또는 ?error=…)
+  if (params.has("code") || params.has("error")) {
+    setBusy(true);
+    show("로그인하는 중입니다…");
+    try {
+      const result = await DiaryAuth.finishOAuth();
+      location.replace(result.next);
+    } catch (error) {
+      show(error.message, true);
+      setBusy(false);
+    }
+    return;
+  }
+  // 이미 로그인한 브라우저면 바로 다이어리로 (토큰이 무효면 다이어리의 첫 요청이 다시 이 화면으로 보낸다)
+  if (DiaryAuth.read() && !params.has("reason")) {
+    location.replace(nextPage);
+    return;
+  }
+  if (REASONS[params.get("reason")]) {
+    show(REASONS[params.get("reason")], params.get("reason") === "expired");
+  }
+  // 주소에 남은 안내용 값(reason)은 지운다. next는 로그인 뒤 돌아갈 곳이라 남긴다.
+  history.replaceState(null, "", `login.html?${new URLSearchParams({ next: nextPage })}`);
+}
+
+start();
 
 function emailOf(form) {
   return form.elements.email.value.trim();

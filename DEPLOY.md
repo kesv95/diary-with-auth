@@ -10,6 +10,38 @@ GitHub Pages는 서버 코드를 실행할 수 없으므로, 화면이 Supabase�
 3. **Minimum password length**를 8로 둡니다. 화면도 8자 미만을 막습니다.
 4. **JWT expiry**(access token 유효 기간)는 기본값 3600초(1시간)를 그대로 씁니다. 바꾸면 설명서의 유효 기간도 고칩니다.
 
+## 1-1. 소셜 로그인 (Google · GitHub · Kakao)
+
+화면의 버튼은 Supabase Auth의 OAuth를 PKCE 방식으로 부릅니다. 제공자마다 **앱을 만들어 Client ID·Secret을 받아 Supabase에 넣는 일**은 직접 해야 합니다. 세 곳 모두 콜백(리디렉션) 주소는 같습니다.
+
+```
+https://<프로젝트 ref>.supabase.co/auth/v1/callback
+```
+(Supabase → Authentication → Sign In / Providers → 각 제공자를 펼치면 "Callback URL"로 보입니다.)
+
+**공통: 돌아올 주소 허용** — Supabase → Authentication → URL Configuration
+- Site URL: `https://kesv95.github.io/diary-with-auth/`
+- Redirect URLs에 추가: `https://kesv95.github.io/diary-with-auth/static/login.html`, 로컬 시험용 `http://127.0.0.1:8000/login.html`
+- 여기 없는 주소로는 돌아오지 않습니다(다른 사이트로 코드를 빼돌리지 못하게 하는 장치).
+
+**Google** — Google Cloud Console
+1. APIs & Services → OAuth consent screen에서 외부(External) 앱을 만들고 테스트 사용자에 내 Google 계정을 넣습니다.
+2. Credentials → Create credentials → OAuth client ID → Web application. Authorized redirect URIs에 위 콜백 주소를 넣습니다.
+3. 받은 Client ID·Client secret을 Supabase의 Google 제공자에 넣고 켭니다.
+
+**GitHub** — GitHub → Settings → Developer settings → OAuth Apps → New OAuth App
+1. Homepage URL: `https://kesv95.github.io/diary-with-auth/`, Authorization callback URL: 위 콜백 주소.
+2. Client ID와 새로 만든 Client secret을 Supabase의 GitHub 제공자에 넣고 켭니다.
+
+**Kakao** — Kakao Developers
+1. 앱을 만들고, 앱 키 중 **REST API 키**를 Client ID로 씁니다.
+2. 카카오 로그인을 켜고(상태 ON) Redirect URI에 위 콜백 주소를 넣습니다. 보안 → Client Secret 코드를 만들고 "사용함"으로 둡니다.
+3. 동의 항목에 닉네임·프로필 사진을 넣습니다. 이메일(`account_email`)은 비즈 앱만 받을 수 있으므로, 개인 앱이면 Supabase의 Kakao 제공자에서 **Allow users without an email**을 켭니다.
+4. REST API 키와 Client Secret을 Supabase의 Kakao 제공자에 넣고 켭니다.
+
+> Client secret은 Supabase 대시보드에만 넣습니다. `static/config.js`나 저장소에는 절대 넣지 않습니다.
+> 아직 설정하지 않은 제공자의 버튼을 누르면 Supabase가 "provider is not enabled" 오류를 돌려주고, 화면에는 "소셜 로그인을 마치지 못했습니다"가 보입니다.
+
 ## 2. 테이블·함수 만들기
 
 SQL Editor에서 `supabase/schema.sql` 전체를 실행합니다. 여러 번 실행해도 됩니다.
