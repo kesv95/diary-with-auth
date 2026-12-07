@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="ko" data-auth="required" class="auth-pending">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>5일 관찰 · Plan-Do-See 다이어리</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="auth.css">
+  <script src="config.js"></script>
+  <script src="auth.js"></script>
+  <script src="observe.js" defer></script>
+</head>
+<body>
+  <main class="sheet">
+    <nav class="sheet-nav" aria-label="이동">
+      <a href="index.html">← 다이어리로</a>
+      <a href="account.html">내 계정</a>
+    </nav>
+    <h1>5일 관찰</h1>
+    <p class="sheet-lead">1일차에 질문·지표·규칙을 정하고, 서로 다른 날짜 5일을 기록합니다. 2일차 뒤·3일차 앞에 계획 규칙을 하나만 바꿉니다.</p>
+    <p id="observe-message" class="status-line" role="status" aria-live="polite"></p>
+
+    <!-- 1일차 전: 질문·지표·규칙 정하기 -->
+    <form id="setup-form" hidden novalidate>
+      <fieldset>
+        <legend>1일차에 한 번만 정하기</legend>
+        <label>답하려는 질문 (한 문장)
+          <input name="question" required maxlength="300" placeholder="예: 하루 계획 수를 줄이면 실행 시간이 늘어날까?">
+        </label>
+        <div class="row">
+          <label>관찰 지표
+            <select name="metric_source">
+              <option value="actual_minutes">하루 실행 시간 합계 (다이어리에서 자동 계산)</option>
+              <option value="done_rate">그날 마감 계획 완료율 (다이어리에서 자동 계산)</option>
+              <option value="done_count">그날 마감 계획 완료 수 (다이어리에서 자동 계산)</option>
+              <option value="manual">직접 정한 지표 (값을 직접 입력)</option>
+            </select>
+          </label>
+        </div>
+        <div class="row">
+          <label>지표 이름
+            <input name="metric" required maxlength="100">
+          </label>
+          <label>단위
+            <input name="unit" required maxlength="20">
+          </label>
+        </div>
+        <label>계산 규칙
+          <textarea name="calc_rule" rows="2" required maxlength="500"></textarea>
+        </label>
+        <div class="row">
+          <label>결측값 처리
+            <select name="missing_mode">
+              <option value="exclude">결측인 날은 합계·평균에서 뺀다 (평균의 분모에서도 뺀다)</option>
+              <option value="zero">결측인 날은 0으로 보고 합계·평균에 넣는다</option>
+            </select>
+          </label>
+          <label>반올림
+            <select name="round_digits">
+              <option value="0">정수로 반올림</option>
+              <option value="1" selected>소수 첫째 자리까지 반올림</option>
+              <option value="2">소수 둘째 자리까지 반올림</option>
+            </select>
+          </label>
+          <label>주 시작 요일
+            <select name="week_start">
+              <option value="mon">월요일</option>
+              <option value="sun">일요일</option>
+            </select>
+          </label>
+        </div>
+        <label>중복값 처리
+          <input name="duplicate_rule" required maxlength="300">
+        </label>
+        <label>이상값 처리
+          <input name="outlier_rule" required maxlength="300">
+        </label>
+        <label>계획 규칙 (1·2일차에 따를 규칙)
+          <input name="plan_rule" required maxlength="300" placeholder="예: 하루에 마감 계획을 5개 세운다">
+        </label>
+        <div class="form-actions">
+          <button type="submit">이대로 정하기</button>
+        </div>
+        <p class="hint">1일차 기록을 남기면 질문·지표·단위·규칙은 바꿀 수 없습니다. 계획 규칙만 2일차 뒤에 한 번 바꿉니다.</p>
+      </fieldset>
+    </form>
+
+    <section id="observation" hidden>
+      <h2>정해 둔 질문·지표·규칙</h2>
+      <dl class="facts" id="facts"></dl>
+      <div class="form-actions" id="setup-reset-wrap" hidden>
+        <button type="button" id="setup-reset" class="danger">설정 지우고 다시 정하기</button>
+        <span class="hint">1일차 기록 전이라 아직 고칠 수 있습니다.</span>
+      </div>
+
+      <h2>일차 기록</h2>
+      <div class="table-wrap">
+        <table class="records">
+          <thead>
+            <tr><th>일차</th><th>날짜 (Asia/Seoul)</th><th class="num">값</th><th>계산 근거</th><th>메모</th><th>남긴 시각</th></tr>
+          </thead>
+          <tbody id="day-rows"></tbody>
+        </table>
+      </div>
+
+      <form id="day-form" hidden novalidate>
+        <fieldset>
+          <legend id="day-legend">오늘 기록</legend>
+          <label id="value-label">값
+            <input name="value" type="number" step="0.01" inputmode="decimal">
+          </label>
+          <p class="hint" id="auto-hint" hidden></p>
+          <label>메모 (선택)
+            <input name="note" maxlength="500">
+          </label>
+          <div class="form-actions">
+            <button type="submit" id="day-submit">오늘 기록 남기기</button>
+            <button type="button" id="day-delete" class="danger" hidden>오늘 기록 지우기</button>
+          </div>
+        </fieldset>
+      </form>
+      <p class="hint" id="day-wait" hidden></p>
+
+      <form id="rule-form" hidden novalidate>
+        <fieldset>
+          <legend>계획 규칙 바꾸기 (2일차 뒤 · 3일차 앞, 한 번만)</legend>
+          <label>새 계획 규칙
+            <input name="new_rule" required maxlength="300">
+          </label>
+          <label>바꾸는 이유
+            <textarea name="reason" rows="2" required maxlength="500"></textarea>
+          </label>
+          <div class="form-actions">
+            <button type="submit">규칙 바꾸기</button>
+          </div>
+          <p class="hint">바꾼 시각은 서버가 기록하고, 1·2일차 기록을 가리키도록 저장됩니다. 저장한 뒤에는 고치거나 지울 수 없습니다.</p>
+        </fieldset>
+      </form>
+
+      <section id="rule-change" hidden>
+        <h2>계획 규칙 변경 기록</h2>
+        <dl class="facts" id="rule-facts"></dl>
+      </section>
+
+      <section id="compare" hidden>
+        <h2>규칙 변경 전후 비교</h2>
+        <p class="hint" id="compare-basis"></p>
+        <div class="table-wrap">
+          <table class="records">
+            <thead>
+              <tr><th>구간</th><th class="num">기록한 날</th><th class="num">결측</th><th class="num">합계</th><th class="num">평균</th></tr>
+            </thead>
+            <tbody id="compare-rows"></tbody>
+          </table>
+        </div>
+        <div id="compare-calc"></div>
+      </section>
+    </section>
+  </main>
+</body>
+</html>

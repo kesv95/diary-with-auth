@@ -1,0 +1,87 @@
+/* 로그인·계정·5일 관찰 화면. style.css의 글꼴·색·입력칸·버튼을 그대로 쓰고, 한 장짜리 속지만 더한다. */
+
+/* 로그인 확인이 끝나기 전에는 다이어리 내용을 그리지 않는다(auth.js가 이 클래스를 지운다). */
+html.auth-pending body { visibility: hidden; }
+
+/* 다이어리 머리말의 계정 줄 */
+.account-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin: 0 0 4px;
+  color: var(--ink-soft);
+  font-size: 0.82rem;
+}
+.account-bar a { color: var(--ink-blue); }
+.account-bar button { margin: 0; padding: 0 8px; font-size: 0.8rem; }
+#account-email { max-width: 16em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 한 장짜리 속지 */
+.sheet {
+  width: min(720px, 100% - 32px);
+  margin: 24px auto;
+  padding: 26px 34px 30px;
+  border-radius: 6px;
+  background-color: var(--paper);
+  background-image:
+    radial-gradient(ellipse at 45% 30%, rgba(255, 249, 226, 0.65), transparent 62%),
+    url("paper.svg");
+  box-shadow:
+    inset 0 0 28px var(--edge),
+    inset 0 0 110px rgba(130, 88, 35, 0.28),
+    0 24px 48px rgba(0, 0, 0, 0.65);
+}
+.sheet.narrow { width: min(440px, 100% - 32px); }
+.sheet h1 { text-align: center; }
+.sheet-lead { margin: 8px 0 14px; color: var(--ink-soft); text-align: center; }
+.sheet-nav { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; margin: 0 0 6px; font-size: 0.9rem; }
+.sheet-nav a { color: var(--ink-blue); }
+.sheet-nav button { margin: 0; }
+.sheet .hint { margin: 6px 0 0; color: var(--ink-soft); font-size: 0.85rem; }
+.sheet .notice {
+  margin: 10px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--ink-red);
+  background: rgba(140, 47, 31, 0.07);
+  color: var(--ink-red);
+}
+.status-line { min-height: 1.6em; margin: 6px 0; color: var(--ink-blue); }
+.status-line.error { color: var(--ink-red); font-weight: 700; }
+.form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.form-actions button { margin: 0; }
+
+/* 로그인·가입 전환 */
+.auth-tabs { display: flex; gap: 4px; margin: 0 0 12px; border-bottom: 2px solid var(--ink-soft); }
+.auth-tabs button {
+  flex: 1;
+  margin: 0 0 -2px;
+  border-bottom-width: 2px;
+  border-radius: 9px 9px 0 0;
+  background: #cfba8c;
+  box-shadow: none;
+}
+.auth-tabs button:active { transform: none; }
+.auth-tabs button[aria-selected="true"] { background: var(--paper-light); border-bottom-color: var(--paper-light); font-weight: 700; }
+
+/* 정의 목록과 표 */
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 6px 0 12px; }
+.facts dt { color: var(--ink-soft); font-weight: 700; }
+.facts dd { margin: 0; word-break: keep-all; overflow-wrap: anywhere; }
+.table-wrap { overflow-x: auto; }
+table.records { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+table.records th, table.records td { padding: 4px 6px; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; }
+table.records th { border-bottom: 2px solid var(--ink-soft); white-space: nowrap; }
+table.records td.num, table.records th.num { text-align: right; font-variant-numeric: tabular-nums; }
+table.records tr.rule-row td { background: rgba(140, 47, 31, 0.07); color: var(--ink-red); }
+.calc { margin: 2px 0 0; color: var(--ink-soft); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 640px) {
+  .sheet { padding: 20px 16px 24px; }
+  .facts { grid-template-columns: 1fr; }
+  .facts dd { margin-bottom: 6px; }
+}
+
+button[type="submit"].danger { background: var(--ink-red); border-color: var(--ink-red); color: var(--paper-light); }
+button[type="submit"].danger:hover { background: #a3402e; }

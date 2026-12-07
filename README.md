@@ -1,8 +1,21 @@
 # Plan-Do-See 다이어리
 
-계획(Plan)·실행(Do)·회고(See)를 연계하고 서버 DB에 저장하는 다이어리입니다.
+계획(Plan)·실행(Do)·회고(See)를 연계하는 다이어리입니다. **T07부터 회원 가입·로그인이 있고, 로그인한 사람은 자기 기록만 보고 고칠 수 있습니다.**
 
-> 로컬 실행과 GitHub Pages 배포 모두 **로그인이 없습니다.** 배포에서는 Supabase의 anon 권한으로 누구나 읽고 쓸 수 있습니다. Supabase의 service_role/secret 키는 프론트엔드에 넣지 마세요.
+- 결과물 첫 화면은 로그인 화면입니다(`index.html` → `static/login.html`). 계정이 없어도 이 화면까지는 열립니다.
+- 인증: Supabase Auth(이메일·비밀번호). 비밀번호는 Supabase Auth 서버에 bcrypt 해시로만 저장됩니다.
+- 접근 제어: DB 함수(`supabase/schema.sql`의 `diary_*`)가 요청마다 로그인 세션과 소유자를 확인합니다. 남의 자료는 404, 로그인하지 않은 요청과 로그아웃한 토큰은 401입니다.
+- 인증 구현 설명서: [docs/AUTH_REPORT.md](docs/AUTH_REPORT.md) · 설정 순서: [DEPLOY.md](DEPLOY.md)
+
+## 화면
+
+| 파일 | 내용 |
+|---|---|
+| `static/login.html`, `login.js` | 로그인·가입 |
+| `static/index.html`, `app.js` | 다이어리(로그인 필요). 머리말에 계정·5일 관찰·내 계정·로그아웃 |
+| `static/observe.html`, `observe.js` | 5일 관찰: 1일차 질문·지표·규칙, 일차 기록, 2일차 뒤 규칙 변경, 전후 비교 |
+| `static/account.html`, `account.js` | 내보내기(JSON 파일 하나), 비밀번호 바꾸기, 계정 삭제 |
+| `static/auth.js` | 로그인 상태 관리와 자료 요청(토큰을 붙여 `diary_*` 함수 호출) |
 
 ## 실행
 
@@ -10,30 +23,28 @@
 python server.py
 ```
 
-브라우저에서 http://127.0.0.1:8000 을 엽니다. 데이터는 `data/diary.db`에 저장됩니다.
-
-GitHub Pages에서는 Supabase PostgreSQL의 Data API를 로그인 없이 사용합니다. 자세한 설정은 [DEPLOY.md](DEPLOY.md)를 참고하세요. `static/config.js`가 비어 있으면 로컬 실행은 기존 Python 서버와 SQLite를 사용하고, 값을 채우면 로컬에서도 Supabase를 사용합니다.
+브라우저에서 http://127.0.0.1:8000 을 엽니다. 이 서버는 화면 파일만 보내고, 자료는 `static/config.js`의 Supabase에 저장됩니다.
+6번의 로그인 없는 `/api`(SQLite)는 닫았습니다. `diary.py`·`db.py`·`data/`는 6번 기록으로만 남아 있으며 지워도 됩니다.
 
 | 환경변수 | 기본값 | 설명 |
 |---|---|---|
 | `PORT` | `8000` | 포트 |
 | `HOST` | `127.0.0.1` | `0.0.0.0`이면 다른 기기에서도 접속 가능 |
-| `DIARY_DB_PATH` | `data/diary.db` | SQLite 파일 위치 |
-| `DATABASE_URL` | (없음) | 지정하면 PostgreSQL 사용 (아직 실제 DB로 검증하지 않음) |
 
 ## 테스트
 
 ```powershell
-python -m unittest discover -s tests -v
+python -m unittest discover -s tests -v                       # 로컬 서버: 첫 화면, 닫힌 /api, 비밀키 없음
+python tools/verify_auth.py --email-a 나+a@메일 --email-b 나+b@메일   # 실제 Supabase에서 인증·접근 제어 검증 기록
 ```
-
-임시 DB를 사용하므로 본인 데이터에는 영향이 없습니다.
 
 ## 데이터 연계
 
+모든 표에 소유자 열 `user_id`가 있습니다. 실행 기록은 같은 사용자의 할 일에만 붙고(`(task_id, user_id)` 외래 키), 회고는 사용자마다 날짜당 하나입니다.
+
 | 구분 | 테이블 | 연결 |
 |---|---|---|
-| Plan | `tasks`, `task_tags` | 할 일, 마감일, 우선순위, 태그, 예상 시간 |
+| Plan | `tasks` | 할 일, 마감일, 우선순위, 태그, 예상 시간 |
 | Do | `do_logs` | `task_id`로 할 일에 연결. 실제 시간이 할 일별로 합산됨 |
 | See | `reviews` | 날짜(하루 1건)로 그날 마감 계획·실행 기록과 연결. '다음 행동'은 새 할 일로 옮길 수 있음 |
 
@@ -57,15 +68,21 @@ python -m unittest discover -s tests -v
 
 할 일을 삭제하면 연결된 태그와 실행 기록도 삭제됩니다. 회고는 남습니다.
 
-## API
+## 자료 요청 (Supabase RPC)
 
-| 메서드 | 주소 |
+화면은 표를 직접 부르지 않고 아래 함수만 부릅니다. 모두 `Authorization: Bearer <access token>`이 필요합니다.
+
+| 함수 | 하는 일 |
 |---|---|
-| GET, POST | `/api/tasks`, `/api/logs`, `/api/reviews` |
-| PATCH, DELETE | `/api/{tasks,logs,reviews}/{id}` |
-| GET | `/api/day?date=YYYY-MM-DD` |
+| `diary_list(p_kind)` | 내 행 목록 |
+| `diary_get(p_kind, p_id)` | 내 행 하나 (아니면 404) |
+| `diary_create(p_kind, p_values)` | 만들기 (소유자는 로그인한 사용자로 고정) |
+| `diary_update(p_kind, p_id, p_values)` | 고치기 (내 행이 아니면 404) |
+| `diary_delete(p_kind, p_id)` | 지우기 (내 행이 아니면 404) |
+| `diary_export()` | 내 자료 전체(JSON) |
+| `diary_delete_account()` | 계정과 모든 자료 삭제 |
 
-`GET /api/tasks` 조건: `q`, `status`, `priority`, `tag`, `due`(`overdue`·`today`·`week`·`none`), `today`, `sort`
+`p_kind`: `tasks`, `logs`, `reviews`, `observations`, `observation_days`, `rule_changes`
 
 ## 책장 넘김
 
@@ -75,9 +92,9 @@ python -m unittest discover -s tests -v
 
 ## 파일
 
-- `server.py` HTTP 서버와 라우팅
-- `diary.py` 입력 검증과 Plan·Do·See 처리
-- `db.py` DB 연결과 스키마
+- `server.py` 로컬 미리보기 서버(화면 파일만)
+- `supabase/schema.sql` 표·소유자·접근 제어 함수, `supabase/migrate_t06_to_owner.sql` 6번 기록 이관
+- `tools/verify_auth.py` 인증·접근 제어 검증 기록 만들기
 - `static/` 화면 (`style.css` 가죽 수첩 테마와 책 펼침 장면, `pageturn.js` 책장 넘김, `paper.svg`·`leather.svg` 질감)
 
 Plan·Do·See를 오가거나 달력의 달을 바꾸면 책장이 넘어갑니다. 책의 **오른쪽 가장자리**를 누르거나 왼쪽으로 끌면 다음, **왼쪽 가장자리**를 누르거나 오른쪽으로 끌면 이전으로 넘어갑니다. **달력이 화면에 절반 넘게 보이면 달**이 넘어가고 스크롤 위치는 그대로이며, 달력을 지나 내려갔거나 접었으면 **장(Plan·Do·See)** 이 넘어갑니다. 끄는 동안 종이가 손을 따라오고, 40% 넘게 넘겼거나 빠르게 튕기면 끝까지 넘어가며 그렇지 않으면 되돌아옵니다. 키보드는 오른쪽 인덱스 스티커을 쓰거나 가장자리에 초점을 두고 Enter를 누릅니다. 너비 900px 이상에서는 책이 좌우 두 면으로 펼쳐집니다.

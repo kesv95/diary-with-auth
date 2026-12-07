@@ -10,27 +10,20 @@ const logForm = $("#log-form");
 const reviewForm = $("#review-form");
 const seeDate = $("#see-date");
 
-/* ---------- Supabase 연결 (로그인 없음) ---------- */
+/* ---------- 자료 요청 ----------
+ * 자료는 로그인한 사용자의 것만 오간다. 실제 요청과 오류 문구는 auth.js(DiaryAuth.rpc)가 맡고,
+ * 소유자 확인은 DB 함수(supabase/schema.sql의 diary_list·diary_create·diary_update·diary_delete)가 한다.
+ */
 
-function supabaseSettings() {
-  const url = (window.DIARY_SUPABASE_URL || "").replace(/\/+$/, "");
-  const key = window.DIARY_SUPABASE_ANON_KEY || "";
-  if (!url || !key) throw new Error("Supabase 프로젝트 URL과 publishable(anon) key를 먼저 설정하세요.");
-  return { url, key };
-}
+const listOf = (kind) => DiaryAuth.rpc("diary_list", { p_kind: kind });
 
-// DB가 거절한 이유(영문)를 화면에 보여 줄 말로 바꾼다.
-function supabaseErrorMessage(data, status) {
-  const message = data?.message || data?.msg || "";
-  if (data?.code === "23505") return "그 날짜의 회고가 이미 있습니다. 기존 회고를 수정하세요.";
-  if (data?.code === "23503") return "연결할 할 일을 찾을 수 없습니다.";
-  if (data?.code === "23514") {
-    if (message.includes('"reviews"')) return "회고 내용을 한 항목 이상 입력하세요.";
-    return "입력값을 확인하세요. 필수 항목, 글자 수, 시작일과 마감일의 순서를 확인해 주세요.";
-  }
-  if (status === 401 || status === 403) return "DB 접근이 거절되었습니다. 키와 schema.sql 실행 여부를 확인하세요.";
-  return message || `Supabase 요청에 실패했습니다. (${status})`;
-}
+// 머리말의 계정 표시와 로그아웃
+$("#account-email").textContent = DiaryAuth.user()?.email || "";
+$("#logout-button").addEventListener("click", async (event) => {
+  event.currentTarget.disabled = true;
+  await DiaryAuth.signOut();
+  location.replace("login.html?reason=logout");
+});
 
 /* ---------- 공통 ---------- */
 
@@ -49,17 +42,7 @@ function parseDate(text) {
 }
 
 async function api(method, url, body) {
-  if (window.DIARY_SUPABASE_URL) return supabaseApi(method, url, body);
-  if (location.hostname === "kesv95.github.io") throw new Error("Supabase 프로젝트 설정이 아직 연결되지 않았습니다.");
-  const options = { method, headers: {} };
-  if (body !== undefined) {
-    options.headers["Content-Type"] = "application/json";
-    options.body = JSON.stringify(body);
-  }
-  const response = await fetch(url, options);
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || `요청 실패 (${response.status})`);
-  return data;
+  return supabaseApi(method, url, body);
 }
 
 const TASK_SORTS = {
@@ -73,21 +56,6 @@ const TASK_SORTS = {
   created_asc: ["먼저 만든 순", ""],
 };
 const PRIORITY_ORDER = { high: 1, medium: 2, low: 3 };
-
-async function supabaseRequest(table, query = "", method = "GET", body) {
-  const { url, key } = supabaseSettings();
-  const headers = { apikey: key };
-  // 예전 형식의 anon key(JWT)만 Authorization에도 넣는다. 새 publishable key는 apikey로만 보낸다.
-  if (key.startsWith("eyJ")) headers.Authorization = `Bearer ${key}`;
-  if (body !== undefined) headers["Content-Type"] = "application/json";
-  if (["POST", "PATCH"].includes(method)) headers.Prefer = "return=representation";
-  const response = await fetch(`${url}/rest/v1/${table}${query}`, {
-    method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
-  const data = await response.json().catch(() => null);
-  if (!response.ok) throw new Error(supabaseErrorMessage(data, response.status));
-  return data;
-}
 
 function orderTasks(tasks, sort) {
   const nullLast = (a, b, direction = 1) => a == null ? (b == null ? 0 : 1) : b == null ? -1 : (a < b ? -direction : a > b ? direction : 0);
@@ -105,10 +73,7 @@ function orderTasks(tasks, sort) {
 }
 
 async function supabaseTasks(query) {
-  const [tasks, logs] = await Promise.all([
-    supabaseRequest("tasks", "?select=*&order=id.asc"),
-    supabaseRequest("do_logs", "?select=task_id,minutes"),
-  ]);
+  const [tasks, logs] = await Promise.all([listOf("tasks"), listOf("logs")]);
   const actual = new Map();
   for (const log of logs) actual.set(log.task_id, (actual.get(log.task_id) || 0) + log.minutes);
   const all = tasks.map((task) => ({ ...task, actual_minutes: actual.get(task.id) || 0, tags: task.tags || [] }));
@@ -139,10 +104,10 @@ async function supabaseTasks(query) {
 }
 
 async function supabaseLogs(date) {
-  const query = date ? `?select=*&log_date=eq.${encodeURIComponent(date)}&order=log_date.desc,id.desc` : "?select=*&order=log_date.desc,id.desc";
-  const [logs, tasks] = await Promise.all([
-    supabaseRequest("do_logs", query), supabaseRequest("tasks", "?select=id,title,estimate_minutes"),
-  ]);
+  const [allLogs, tasks] = await Promise.all([listOf("logs"), listOf("tasks")]);
+  const logs = allLogs
+    .filter((log) => !date || log.log_date === date)
+    .sort((a, b) => (a.log_date < b.log_date ? 1 : a.log_date > b.log_date ? -1 : b.id - a.id));
   const byId = new Map(tasks.map((task) => [task.id, task]));
   return logs.filter((log) => byId.has(log.task_id)).map((log) => ({
     ...log, task_title: byId.get(log.task_id).title, task_estimate_minutes: byId.get(log.task_id).estimate_minutes,
@@ -158,14 +123,15 @@ async function supabaseApi(method, rawUrl, body) {
   if (method === "GET" && resource === "tasks") return supabaseTasks(query);
   if (method === "GET" && resource === "logs") return { logs: await supabaseLogs(query.get("date")) };
   if (method === "GET" && resource === "reviews") {
-    return { reviews: await supabaseRequest("reviews", "?select=*&order=review_date.desc") };
+    const reviews = await listOf("reviews");
+    return { reviews: reviews.sort((a, b) => (a.review_date < b.review_date ? 1 : a.review_date > b.review_date ? -1 : 0)) };
   }
   if (method === "GET" && resource === "day") {
     const date = query.get("date");
     const [taskData, logs, reviews] = await Promise.all([
       supabaseTasks(new URLSearchParams({ due: "today", today: date, sort: "priority_desc" })),
       supabaseLogs(date),
-      supabaseRequest("reviews", `?select=*&review_date=eq.${encodeURIComponent(date)}&limit=1`),
+      listOf("reviews").then((rows) => rows.filter((row) => row.review_date === date)),
     ]);
     const planned = taskData.tasks;
     return {
@@ -178,20 +144,15 @@ async function supabaseApi(method, rawUrl, body) {
       },
     };
   }
-  const tables = { tasks: "tasks", logs: "do_logs", reviews: "reviews" };
-  const table = tables[resource];
-  if (!table) throw new Error("Supabase API 경로를 확인하세요.");
+  if (!["tasks", "logs", "reviews"].includes(resource)) throw new Error("자료 경로를 확인하세요.");
   if (method === "POST") {
-    const rows = await supabaseRequest(table, "", "POST", body);
-    const row = rows[0];
+    const row = await DiaryAuth.rpc("diary_create", { p_kind: resource, p_values: body });
     if (resource === "tasks") return { ...row, actual_minutes: 0, tags: row.tags || [] };
     if (resource === "logs") return (await supabaseLogs(row.log_date)).find((log) => log.id === row.id);
     return row;
   }
   if (id && method === "PATCH") {
-    const rows = await supabaseRequest(table, `?id=eq.${encodeURIComponent(id)}`, "PATCH", body);
-    const row = rows[0];
-    if (!row) throw new Error("기록을 찾을 수 없습니다.");
+    const row = await DiaryAuth.rpc("diary_update", { p_kind: resource, p_id: Number(id), p_values: body });
     if (resource === "tasks") {
       const task = (await supabaseTasks(new URLSearchParams({ sort: "created_asc" }))).tasks.find((item) => item.id === row.id);
       return task || row;
@@ -200,10 +161,10 @@ async function supabaseApi(method, rawUrl, body) {
     return row;
   }
   if (id && method === "DELETE") {
-    await supabaseRequest(table, `?id=eq.${encodeURIComponent(id)}`, "DELETE");
+    await DiaryAuth.rpc("diary_delete", { p_kind: resource, p_id: Number(id) });
     return { deleted: Number(id) };
   }
-  throw new Error("지원하지 않는 Supabase 요청입니다.");
+  throw new Error("지원하지 않는 요청입니다.");
 }
 
 // 관리 창이 열려 있으면 책의 알림이 가려지므로 창 안에도 같은 알림을 보여 준다.

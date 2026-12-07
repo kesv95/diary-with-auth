@@ -1,11 +1,14 @@
 <!doctype html>
-<html lang="ko">
+<html lang="ko" data-auth="required" class="auth-pending">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Plan-Do-See 다이어리</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="auth.css">
   <script src="config.js"></script>
+  <!-- 로그인 확인: 세션이 없으면 화면을 그리기 전에 로그인 화면으로 보낸다. -->
+  <script src="auth.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js" defer></script>
   <script src="pageturn.js" defer></script>
   <script src="app.js" defer></script>
@@ -54,6 +57,12 @@
     </button>
     <h1>Plan-Do-See 다이어리</h1>
     <p id="today-line"></p>
+    <nav class="account-bar" aria-label="내 계정">
+      <span id="account-email" title="로그인한 계정"></span>
+      <a href="observe.html">5일 관찰</a>
+      <a href="account.html">내 계정</a>
+      <button type="button" id="logout-button">로그아웃</button>
+    </nav>
     <p id="message" role="status" aria-live="polite"></p>
   </header>
 

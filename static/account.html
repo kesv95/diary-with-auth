@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ko" data-auth="required" class="auth-pending">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>내 계정 · Plan-Do-See 다이어리</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="auth.css">
+  <script src="config.js"></script>
+  <script src="auth.js"></script>
+  <script src="account.js" defer></script>
+</head>
+<body>
+  <main class="sheet">
+    <nav class="sheet-nav" aria-label="이동">
+      <a href="index.html">← 다이어리로</a>
+      <a href="observe.html">5일 관찰</a>
+      <button type="button" id="logout-button">로그아웃</button>
+    </nav>
+    <h1>내 계정</h1>
+    <p class="sheet-lead">로그인한 계정: <strong id="account-email"></strong></p>
+    <p id="account-message" class="status-line" role="status" aria-live="polite"></p>
+
+    <h2>내 자료 내보내기</h2>
+    <p>계획·실행 기록·회고·5일 관찰 기록을 <strong>JSON 파일 하나</strong>로 내려받습니다. 다른 계정의 자료는 들어가지 않습니다.</p>
+    <div class="form-actions">
+      <button type="button" id="export-button">내보내기 (.json)</button>
+    </div>
+
+    <h2>비밀번호 바꾸기</h2>
+    <form id="password-form" novalidate>
+      <input type="text" name="username" autocomplete="username" hidden>
+      <label>지금 비밀번호
+        <input name="current" type="password" autocomplete="current-password" required maxlength="72">
+      </label>
+      <div class="row">
+        <label>새 비밀번호 (8자 이상)
+          <input name="next" type="password" autocomplete="new-password" required minlength="8" maxlength="72">
+        </label>
+        <label>새 비밀번호 확인
+          <input name="next2" type="password" autocomplete="new-password" required minlength="8" maxlength="72">
+        </label>
+      </div>
+      <div class="form-actions">
+        <button type="submit">비밀번호 바꾸기</button>
+      </div>
+      <p class="hint">바꾸면 이 기기를 포함한 모든 기기에서 로그아웃되고, 이전에 발급된 로그인 토큰은 더는 쓸 수 없습니다.</p>
+    </form>
+
+    <h2>계정 삭제</h2>
+    <p class="notice">계정을 지우면 이 계정의 <strong>계획·실행 기록·회고·5일 관찰 기록이 모두 함께 지워지며 되돌릴 수 없습니다.</strong> 필요하면 먼저 내보내기로 파일을 받아 두세요.</p>
+    <form id="delete-form" novalidate>
+      <label>확인을 위해 <strong>계정 삭제</strong>라고 입력하세요
+        <input name="confirm" autocomplete="off" required>
+      </label>
+      <div class="form-actions">
+        <button type="submit" class="danger">계정과 모든 기록 지우기</button>
+      </div>
+    </form>
+  </main>
+</body>
+</html>

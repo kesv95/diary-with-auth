@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>로그인 · Plan-Do-See 다이어리</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="auth.css">
+  <script src="config.js"></script>
+  <script src="auth.js"></script>
+  <script src="login.js" defer></script>
+</head>
+<body>
+  <main class="sheet narrow">
+    <h1>Plan-Do-See 다이어리</h1>
+    <p class="sheet-lead">로그인하면 내 계정의 기록만 보입니다.</p>
+
+    <div class="auth-tabs" role="tablist" aria-label="로그인 또는 가입">
+      <button type="button" role="tab" id="tab-login" aria-controls="login-form" aria-selected="true">로그인</button>
+      <button type="button" role="tab" id="tab-signup" aria-controls="signup-form" aria-selected="false">가입</button>
+    </div>
+
+    <p id="auth-message" class="status-line" role="status" aria-live="polite"></p>
+
+    <form id="login-form" role="tabpanel" aria-labelledby="tab-login" novalidate>
+      <label>이메일
+        <input name="email" type="email" autocomplete="username" required maxlength="254">
+      </label>
+      <label>비밀번호
+        <input name="password" type="password" autocomplete="current-password" required maxlength="72">
+      </label>
+      <div class="form-actions">
+        <button type="submit">로그인</button>
+      </div>
+    </form>
+
+    <form id="signup-form" role="tabpanel" aria-labelledby="tab-signup" hidden novalidate>
+      <label>이메일
+        <input name="email" type="email" autocomplete="username" required maxlength="254">
+      </label>
+      <label>비밀번호 (8자 이상)
+        <input name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="72">
+      </label>
+      <label>비밀번호 확인
+        <input name="password2" type="password" autocomplete="new-password" required minlength="8" maxlength="72">
+      </label>
+      <div class="form-actions">
+        <button type="submit">가입</button>
+      </div>
+      <p class="hint">비밀번호는 Supabase Auth 서버에 bcrypt 해시로만 저장되고, 이 화면은 비밀번호를 보관하지 않습니다.</p>
+    </form>
+  </main>
+</body>
+</html>
